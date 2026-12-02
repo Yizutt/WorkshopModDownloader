@@ -40,8 +40,6 @@ protobuf-kotlin-lite = { module = "com.google.protobuf:protobuf-kotlin-lite", ve
 
 xz = { module = "org.tukaani:xz", version.ref = "xz" }
 zstd = { module = "com.github.luben:zstd-jni", version.ref = "zstd" }
-# Android 端必须用 @aar 变体：只有它带 jni/arm64-v8a/libzstd-jni-*.so，桌面 .jar 没有 Android 原生库
-zstd-aar = { module = "com.github.luben:zstd-jni:1.5.6-9@aar" }
 
 junit4 = { module = "junit:junit", version.ref = "junit4" }
 truth = { module = "com.google.truth:truth", version.ref = "truth" }

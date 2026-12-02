@@ -60,7 +60,8 @@ dependencies {
     implementation(libs.serialization.json)
 
     // 现代 depot 的分块是 Zstd 容器；@aar 变体才带 android-arm64 原生库
-    implementation(libs.zstd.aar)
+    // （桌面 .jar 里只有 linux/darwin/win，没有 Android 所需原生库）
+    implementation("com.github.luben:zstd-jni:${libs.versions.zstd.get()}@aar")
 
     testImplementation(libs.junit4)
     testImplementation(libs.truth)
