@@ -20,6 +20,16 @@ android {
         versionName = "1.0.0"
     }
 
+    signingConfigs {
+        // 固定的 debug keystore：保证每次 CI 产出的 APK 签名一致，可以覆盖安装升级
+        getByName("debug") {
+            storeFile = rootProject.file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

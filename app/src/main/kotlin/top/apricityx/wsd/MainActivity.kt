@@ -197,6 +197,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun startDownload(entry: BrowseEntry) {
         val appId = appIdInput.text.toString().trim().toIntOrNull() ?: return
+        if (entry.sourceLabel.startsWith("SteamPipe")) {
+            // depot 型条目：需要游戏 entitlement；买断制游戏匿名会话拿不到 depot key
+            toast("该条目走 SteamPipe，需持有该游戏才能下载")
+            WsdLog.d("拒绝启动：${entry.title} 是 SteamPipe(depot) 型条目，匿名会话无游戏权限")
+            return
+        }
         val outputDir = File(downloadRoot(), "app_$appId/item_${entry.id}")
         statusView.text = "开始下载：${entry.title}"
         WsdLog.d("开始下载 ${entry.title} (#${entry.id}, 路径=${entry.sourceLabel}) → $outputDir")
@@ -227,9 +233,17 @@ class MainActivity : AppCompatActivity() {
                         toast("下载完成")
                     }
                     is DownloadEvent.Failed -> {
+                        val hint = if (event.message.contains("401") ||
+                            event.message.contains("AccessDenied") ||
+                            event.message.contains("Depot key request failed")
+                        ) {
+                            "（该条目需游戏 entitlement；买断制游戏匿名会话无权限，换直链型模组或用账号登录）"
+                        } else {
+                            ""
+                        }
                         statusView.text = "失败：${event.message}"
                         WsdLog.e("下载失败：${event.message}")
-                        logLine("失败：${event.message}")
+                        logLine("失败：${event.message}$hint")
                     }
                 }
             }

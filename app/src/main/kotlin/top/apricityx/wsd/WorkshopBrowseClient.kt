@@ -98,8 +98,10 @@ class WorkshopBrowseClient(
         val subscribers = meta?.get("subscriptions")?.jsonPrimitive?.content?.toIntOrNull() ?: 0
         val size = meta?.get("file_size")?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
         val sourceLabel = when (item) {
-            is ResolvedWorkshopItem.DirectUrlItem -> "直链 zip"
-            is ResolvedWorkshopItem.UgcManifestItem -> "SteamPipe"
+            // UGC 直链：免登录、免 CM、免 entitlement —— 都能直接下
+            is ResolvedWorkshopItem.DirectUrlItem -> "直链 zip ✓"
+            // SteamPipe：需要游戏 entitlement；买断制游戏匿名会话拿不到 depot key
+            is ResolvedWorkshopItem.UgcManifestItem -> "SteamPipe ⚠ 需游戏权限"
         }
         return BrowseEntry(id, title, size, subscribers, sourceLabel)
     }
