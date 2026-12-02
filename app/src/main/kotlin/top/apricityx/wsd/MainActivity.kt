@@ -17,6 +17,7 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import java.io.File
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
@@ -110,10 +111,10 @@ class MainActivity : AppCompatActivity() {
             setSingleLine()
         }
 
-    private fun field(label: String, edit: EditText): View =
+    private fun field(label: String, view: View): View =
         TextInputLayout(this).apply {
             hint = label
-            addView(edit)
+            addView(view)
             setPadding(0, WsUi.dp(this@MainActivity, 4), 0, WsUi.dp(this@MainActivity, 4))
         }
 

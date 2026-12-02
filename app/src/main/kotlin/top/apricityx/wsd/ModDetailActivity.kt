@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import java.io.File
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
@@ -189,7 +190,7 @@ class ModDetailActivity : AppCompatActivity() {
                     WsUi.formatDate(remoteUpdated) + "\n作者 ID $creator"
                 tagsView.text = tags
 
-                val local = InstalledMods.scan(downloadRoot()).firstOrNull { it.itemId == itemId }
+                val local = InstalledMods.scan(downloadRoot(this)).firstOrNull { it.itemId == itemId }
                 statusView.text = when {
                     local == null -> "未安装 · ${if (fileUrl.isNotBlank()) "直链 zip（免登录可下）" else "SteamPipe（需持有该游戏）"}"
                     remoteUpdated > local.updatedEpoch -> "已安装，且有新版本（可更新）"
@@ -249,10 +250,7 @@ class ModDetailActivity : AppCompatActivity() {
     private fun startDownload() {
         actionButton.isEnabled = false
         statusView.text = "下载中…"
-        val root = File(
-            getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: filesDir,
-            "workshop",
-        )
+        val root = downloadRoot(this)
         DownloadCenter.download(lifecycleScope, appId, itemId, root) { event ->
             when (event) {
                 is top.apricityx.workshop.workshop.DownloadEvent.StateChanged ->
@@ -281,5 +279,10 @@ class ModDetailActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_APP_ID = "app_id"
         const val EXTRA_ITEM_ID = "item_id"
+
+        fun downloadRoot(context: android.content.Context): File = File(
+            context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir,
+            "workshop",
+        )
     }
 }
