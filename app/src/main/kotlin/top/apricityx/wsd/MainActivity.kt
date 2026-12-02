@@ -43,11 +43,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusView: TextView
     private lateinit var logView: TextView
 
-    private val browseClient = WorkshopBrowseClient()
+    private val browseClient by lazy { WorkshopBrowseClient(log = { WsdLog.d(it) }) }
     private val engine by lazy { WorkshopDownloadEngine.createDefault() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WsdLog.init(filesDir)
         setContentView(buildUi())
         listView.setOnItemClickListener { _, _, position, _ ->
             val entry = currentEntries.getOrNull(position) ?: return@setOnItemClickListener
@@ -129,6 +130,12 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { openDownloadDir() }
             }
         )
+        root.addView(
+            Button(this).apply {
+                text = "复制日志（发给开发者排错）"
+                setOnClickListener { copyLog() }
+            }
+        )
         return root
     }
 
@@ -155,6 +162,7 @@ class MainActivity : AppCompatActivity() {
                 )
             }.onSuccess { entries ->
                 currentEntries = entries
+                logLine("浏览成功：${entries.size} 个条目")
                 listView.adapter = object : ArrayAdapter<BrowseEntry>(
                     this@MainActivity,
                     android.R.layout.simple_list_item_1,
@@ -181,6 +189,7 @@ class MainActivity : AppCompatActivity() {
                 statusView.text = "共 ${entries.size} 个条目"
             }.onFailure { error ->
                 statusView.text = "浏览失败：${error.message}"
+                WsdLog.e("浏览失败", error)
                 logLine("浏览失败：${error.stackTraceToString().take(600)}")
             }
         }
@@ -190,6 +199,7 @@ class MainActivity : AppCompatActivity() {
         val appId = appIdInput.text.toString().trim().toIntOrNull() ?: return
         val outputDir = File(downloadRoot(), "app_$appId/item_${entry.id}")
         statusView.text = "开始下载：${entry.title}"
+        WsdLog.d("开始下载 ${entry.title} (#${entry.id}, 路径=${entry.sourceLabel}) → $outputDir")
         logLine("开始下载 ${entry.title} (${entry.id}) → $outputDir")
         lifecycleScope.launch {
             val request = WorkshopDownloadRequest(
@@ -199,18 +209,26 @@ class MainActivity : AppCompatActivity() {
             )
             engine.download(request).collectLatest { event ->
                 when (event) {
-                    is DownloadEvent.StateChanged -> statusView.text = "状态：${event.state}"
+                    is DownloadEvent.StateChanged -> {
+                        statusView.text = "状态：${event.state}"
+                        WsdLog.d("状态：${event.state}")
+                    }
                     is DownloadEvent.LogAppended -> logLine(event.line)
                     is DownloadEvent.Progress -> statusView.text =
                         "下载中 ${formatSize(event.writtenBytes)} / ${event.totalBytes?.let { formatSize(it) } ?: "?"}" +
                             (event.totalFiles?.let { "  文件 ${event.completedFiles ?: 0}/$it" } ?: "")
-                    is DownloadEvent.FileCompleted -> logLine("完成文件 ${event.file.relativePath} (${event.file.sizeBytes}B)")
+                    is DownloadEvent.FileCompleted -> {
+                        logLine("完成文件 ${event.file.relativePath} (${event.file.sizeBytes}B)")
+                        WsdLog.d("完成文件 ${event.file.relativePath} (${event.file.sizeBytes}B)")
+                    }
                     is DownloadEvent.Completed -> {
                         statusView.text = "完成，共 ${event.files.size} 个文件"
+                        WsdLog.d("下载完成，共 ${event.files.size} 个文件")
                         toast("下载完成")
                     }
                     is DownloadEvent.Failed -> {
                         statusView.text = "失败：${event.message}"
+                        WsdLog.e("下载失败：${event.message}")
                         logLine("失败：${event.message}")
                     }
                 }
@@ -235,7 +253,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun logLine(line: String) {
+        WsdLog.d(line)
         logView.text = (logView.text.toString() + "\n" + line).takeLast(4000)
+    }
+
+    private fun copyLog() {
+        val text = runCatching { java.io.File(WsdLog.path()).readText() }.getOrDefault("(无日志)")
+        runCatching {
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("wsd-log", text.take(60000)))
+        }
+        toast("日志已复制（也可直接从 ${WsdLog.path()} 取）")
     }
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()

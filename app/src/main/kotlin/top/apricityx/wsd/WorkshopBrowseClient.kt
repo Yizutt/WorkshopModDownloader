@@ -5,9 +5,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
@@ -33,6 +35,7 @@ data class BrowseEntry(
  */
 class WorkshopBrowseClient(
     private val client: OkHttpClient = defaultClient(),
+    private val log: (String) -> Unit = {},
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val resolver = PublishedFileResolver(client = client)
@@ -46,29 +49,49 @@ class WorkshopBrowseClient(
         limit: Int = 30,
     ): List<BrowseEntry> = withContext(Dispatchers.IO) {
         val ids = collectIds(appId, sort, tag, keyword, pages)
-        val chosen = if (limit > 0) ids.take(limit) else ids
-        if (chosen.isEmpty()) return@withContext emptyList()
+        log("浏览页抽取到 ${ids.size} 个 id（app=$appId sort=$sort tag=$tag kw=$keyword pages=$pages）")
+        if (ids.isEmpty()) return@withContext emptyList()
 
+        val chosen = if (limit > 0) ids.take(limit) else ids
+        val gate = Semaphore(6)
+        var failed = 0
         val resolved = coroutineScope {
             chosen.map { id ->
                 async(Dispatchers.IO) {
-                    id to runCatching { resolver.resolve(appId.toUInt(), id) }.getOrNull()
+                    gate.withPermit {
+                        runCatching { resolver.resolve(appId.toUInt(), id) }
+                            .onFailure { error ->
+                                failed++
+                                log("解析 $id 失败：${error::class.java.simpleName}: ${error.message}")
+                            }
+                            .getOrNull()
+                    }
                 }
             }.awaitAll()
         }
+        log("解析完成：成功 ${resolved.count { it.second != null }} / 失败 $failed")
 
-        resolved.mapNotNull { (id, item) -> item?.let { id to it } }
-            .map { (id, item) -> toEntry(id, item) }
-            .sortedByDescending { it.subscribers }
+        val entries = resolved.mapNotNull { (id, item) -> item?.let { id to it } }
+            .mapNotNull { (id, item) -> toEntry(id, item) }
+        log("列表条目 ${entries.size} 条（已剔除合集等不支持类型）")
+        entries.sortedByDescending { it.subscribers }
     }
 
-    private fun toEntry(id: ULong, item: ResolvedWorkshopItem): BrowseEntry {
+    /** file_type=2 是「合集」，workshop-core 对它会直接抛异常，这里直接过滤掉。 */
+    private fun toEntry(id: ULong, item: ResolvedWorkshopItem): BrowseEntry? {
         val meta = runCatching {
             val root = json.parseToJsonElement(item.metadataJson).jsonObject
             val response = root["response"]?.jsonObject
-            response?.get("publishedfiledetails")?.let { it as? kotlinx.serialization.json.JsonArray }
-                ?.firstOrNull()?.jsonObject
+            val details = response?.get("publishedfiledetails")
+                ?.let { it as? JsonArray }?.firstOrNull()?.jsonObject
+            details
         }.getOrNull()
+
+        val fileType = meta?.get("file_type")?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+        if (fileType == 2) {
+            log("跳过合集条目 $id（file_type=2，workshop-core 不支持合集）")
+            return null
+        }
 
         val title = meta?.get("title")?.jsonPrimitive?.content ?: item.title
         val subscribers = meta?.get("subscriptions")?.jsonPrimitive?.content?.toIntOrNull() ?: 0
@@ -102,9 +125,12 @@ class WorkshopBrowseClient(
             }
             val html = runCatching {
                 client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                    if (response.isSuccessful) response.body?.string().orEmpty() else ""
+                    if (response.isSuccessful) response.body?.string().orEmpty() else {
+                        log("浏览页 HTTP ${response.code}")
+                        ""
+                    }
                 }
-            }.getOrDefault("")
+            }.onFailure { error -> log("浏览页请求失败：${error.message}") }.getOrDefault("")
             if (html.isEmpty()) break
             val found = Regex("sharedfiles/filedetails/\\?id=(\\d+)").findAll(html)
                 .map { it.groupValues[1].toULong() }
