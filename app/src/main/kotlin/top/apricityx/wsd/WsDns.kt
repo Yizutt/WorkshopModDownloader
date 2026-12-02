@@ -64,24 +64,29 @@ object WsDns {
         return addresses
     }
 
-    /** 带 DoH 兜底的 Dns：系统解析结果里若不含公网地址，则改用 DoH。 */
+    /** 带 DoH 兜底的 Dns。 */
     private class DohFallbackDns(private val target: String) : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
             if (!hostname.equals(target, ignoreCase = true)) {
                 return Dns.SYSTEM.lookup(hostname)
             }
+            // 目标域名已知可能被污染 → 优先 DoH，避免先等系统 DNS 超时（实测能白等 60s+）
+            val doh = lookupWithDoh(hostname)
+            if (doh.isNotEmpty()) return doh
             val system = runCatching { Dns.SYSTEM.lookup(hostname) }.getOrDefault(emptyList())
             val looksPoisoned = system.isEmpty() || system.all { addr ->
                 val text = addr.hostAddress.orEmpty()
                 text.startsWith("157.240.") || text.startsWith("31.13.") || text.startsWith("69.171.")
             }
-            if (!looksPoisoned) return system
-            val doh = lookupWithDoh(hostname)
-            return if (doh.isNotEmpty()) doh else system
+            return if (looksPoisoned) emptyList() else system
         }
     }
 
-    /** 给指定域名做 DoH 兜底的客户端。 */
+    /** 给指定域名做 DoH 兜底的客户端（连接超时收紧，避免拖死 UI）。 */
     fun client(targetHost: String, base: OkHttpClient = WsUi.defaultClient()): OkHttpClient =
-        base.newBuilder().dns(DohFallbackDns(targetHost)).build()
+        base.newBuilder()
+            .dns(DohFallbackDns(targetHost))
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .build()
 }
