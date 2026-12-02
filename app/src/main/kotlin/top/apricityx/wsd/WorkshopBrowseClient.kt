@@ -59,12 +59,13 @@ class WorkshopBrowseClient(
             chosen.map { id ->
                 async(Dispatchers.IO) {
                     gate.withPermit {
-                        runCatching { resolver.resolve(appId.toUInt(), id) }
+                        val item = runCatching { resolver.resolve(appId.toUInt(), id) }
                             .onFailure { error ->
                                 failed++
                                 log("解析 $id 失败：${error::class.java.simpleName}: ${error.message}")
                             }
                             .getOrNull()
+                        id to item
                     }
                 }
             }.awaitAll()
