@@ -28,8 +28,9 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        // 与 kotlin { jvmToolchain(21) } 对齐：AGP 会校验 Java/Kotlin 的 JVM target 一致
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     buildFeatures {

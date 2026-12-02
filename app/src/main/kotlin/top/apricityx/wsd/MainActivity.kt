@@ -224,14 +224,14 @@ class MainActivity : AppCompatActivity() {
     private fun openDownloadDir() {
         val dir = downloadRoot()
         dir.mkdirs()
+        // 不直接开 file:// URI（Android N+ 会抛 FileUriExposedException），改为复制路径
         runCatching {
-            startActivity(
-                android.content.Intent(
-                    android.content.Intent.ACTION_VIEW,
-                    android.net.Uri.parse("file://${dir.absolutePath}"),
-                ).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(
+                android.content.ClipData.newPlainText("workshop_dir", dir.absolutePath),
             )
-        }.onFailure { toast("无法打开目录：${dir.absolutePath}") }
+        }
+        toast("下载目录已复制：${dir.absolutePath}")
     }
 
     private fun logLine(line: String) {
