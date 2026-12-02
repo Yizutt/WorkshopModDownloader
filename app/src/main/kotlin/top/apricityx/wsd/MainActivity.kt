@@ -1,0 +1,252 @@
+package top.apricityx.wsd
+
+import android.app.Activity
+import android.os.Bundle
+import android.os.Environment
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import java.io.File
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import top.apricityx.workshop.workshop.DownloadEvent
+import top.apricityx.workshop.workshop.DownloadState
+import top.apricityx.workshop.workshop.WorkshopDownloadEngine
+import top.apricityx.workshop.workshop.WorkshopDownloadRequest
+
+/**
+ * 单界面 App：填 appid → 浏览工坊 → 点条目下载。
+ *
+ * 两条下载路径由 workshop-core 自动分流：
+ *   * UGC 直链（缺氧等「单文件」工坊）：一个 zip，免登录、免 CM、免 entitlement
+ *   * SteamPipe（CS2/TF2/Dota2 等 depot 型工坊）：CM 匿名会话 → depot key → 请求码 → manifest → 分块
+ */
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var appIdInput: EditText
+    private lateinit var keywordInput: EditText
+    private lateinit var tagInput: EditText
+    private lateinit var sortSpinner: Spinner
+    private lateinit var pagesInput: EditText
+    private lateinit var listView: ListView
+    private lateinit var statusView: TextView
+    private lateinit var logView: TextView
+
+    private val browseClient = WorkshopBrowseClient()
+    private val engine by lazy { WorkshopDownloadEngine.createDefault() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(buildUi())
+        listView.setOnItemClickListener { _, _, position, _ ->
+            val entry = currentEntries.getOrNull(position) ?: return@setOnItemClickListener
+            startDownload(entry)
+        }
+    }
+
+    private fun buildUi(): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+
+        root.addView(
+            TextView(this).apply {
+                text = "Steam 创意工坊下载器（匿名）"
+                textSize = 18f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        )
+
+        appIdInput = EditText(this).apply {
+            hint = "AppID（缺氧=457140，CS2=730，TF2=440）"
+            setText("457140")
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        root.addView(appIdInput)
+
+        keywordInput = EditText(this).apply { hint = "关键词（可选，如 blueprint）" }
+        root.addView(keywordInput)
+
+        tagInput = EditText(this).apply { hint = "标签（可选，如 Worldgen / Language）" }
+        root.addView(tagInput)
+
+        sortSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("toprated", "mostsubscribed", "trend", "mostrecent", "updated"),
+            )
+        }
+        root.addView(sortSpinner)
+
+        pagesInput = EditText(this).apply {
+            hint = "抓几页（每页 30 条）"
+            setText("1")
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        root.addView(pagesInput)
+
+        root.addView(
+            Button(this).apply {
+                text = "浏览工坊"
+                setOnClickListener { browse() }
+            }
+        )
+
+        listView = ListView(this)
+        root.addView(
+            listView,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0).apply { weight = 3f },
+        )
+
+        statusView = TextView(this).apply { text = "就绪" }
+        root.addView(statusView)
+
+        logView = TextView(this).apply {
+            textSize = 11f
+            setTextIsSelectable(true)
+        }
+        root.addView(
+            logView,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0).apply { weight = 1f },
+        )
+
+        root.addView(
+            Button(this).apply {
+                text = "打开下载目录"
+                setOnClickListener { openDownloadDir() }
+            }
+        )
+        return root
+    }
+
+    private var currentEntries: List<BrowseEntry> = emptyList()
+
+    private fun browse() {
+        val appId = appIdInput.text.toString().trim().toIntOrNull()
+        if (appId == null) {
+            toast("AppID 必须是数字")
+            return
+        }
+        val pages = pagesInput.text.toString().trim().toIntOrNull() ?: 1
+        val sort = sortSpinner.selectedItem?.toString() ?: "toprated"
+        statusView.text = "正在浏览…"
+        lifecycleScope.launch {
+            runCatching {
+                browseClient.browse(
+                    appId = appId,
+                    sort = sort,
+                    tag = tagInput.text.toString().trim().ifBlank { null },
+                    keyword = keywordInput.text.toString().trim().ifBlank { null },
+                    pages = pages,
+                    limit = 60,
+                )
+            }.onSuccess { entries ->
+                currentEntries = entries
+                listView.adapter = object : ArrayAdapter<BrowseEntry>(
+                    this@MainActivity,
+                    android.R.layout.simple_list_item_1,
+                    entries,
+                ) {
+                    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                        val view = super.getView(position, convertView, parent)
+                        val entry = getItem(position)
+                        (view as? TextView)?.text = buildString {
+                            append(entry?.title ?: "?")
+                            append("\n  #")
+                            append(entry?.id)
+                            append("  ")
+                            append(formatSize(entry?.sizeBytes ?: 0L))
+                            append("  订阅 ")
+                            append(entry?.subscribers ?: 0)
+                            append("  [")
+                            append(entry?.sourceLabel)
+                            append(']')
+                        }
+                        return view
+                    }
+                }
+                statusView.text = "共 ${entries.size} 个条目"
+            }.onFailure { error ->
+                statusView.text = "浏览失败：${error.message}"
+                logLine("浏览失败：${error.stackTraceToString().take(600)}")
+            }
+        }
+    }
+
+    private fun startDownload(entry: BrowseEntry) {
+        val appId = appIdInput.text.toString().trim().toIntOrNull() ?: return
+        val outputDir = File(downloadRoot(), "app_$appId/item_${entry.id}")
+        statusView.text = "开始下载：${entry.title}"
+        logLine("开始下载 ${entry.title} (${entry.id}) → $outputDir")
+        lifecycleScope.launch {
+            val request = WorkshopDownloadRequest(
+                appId = appId.toUInt(),
+                publishedFileId = entry.id,
+                outputDir = outputDir,
+            )
+            engine.download(request).collectLatest { event ->
+                when (event) {
+                    is DownloadEvent.StateChanged -> statusView.text = "状态：${event.state}"
+                    is DownloadEvent.LogAppended -> logLine(event.line)
+                    is DownloadEvent.Progress -> statusView.text =
+                        "下载中 ${formatSize(event.writtenBytes)} / ${event.totalBytes?.let { formatSize(it) } ?: "?"}" +
+                            (event.totalFiles?.let { "  文件 ${event.completedFiles ?: 0}/$it" } ?: "")
+                    is DownloadEvent.FileCompleted -> logLine("完成文件 ${event.file.relativePath} (${event.file.sizeBytes}B)")
+                    is DownloadEvent.Completed -> {
+                        statusView.text = "完成，共 ${event.files.size} 个文件"
+                        toast("下载完成")
+                    }
+                    is DownloadEvent.Failed -> {
+                        statusView.text = "失败：${event.message}"
+                        logLine("失败：${event.message}")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun downloadRoot(): File =
+        File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir, "workshop")
+
+    private fun openDownloadDir() {
+        val dir = downloadRoot()
+        dir.mkdirs()
+        runCatching {
+            startActivity(
+                android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("file://${dir.absolutePath}"),
+                ).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            )
+        }.onFailure { toast("无法打开目录：${dir.absolutePath}") }
+    }
+
+    private fun logLine(line: String) {
+        logView.text = (logView.text.toString() + "\n" + line).takeLast(4000)
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+    private fun formatSize(bytes: Long): String = when {
+        bytes <= 0 -> "-"
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024 * 1024 -> "%.1f KB".format(bytes / 1024.0)
+        bytes < 1024L * 1024 * 1024 -> "%.1f MB".format(bytes / 1048576.0)
+        else -> "%.2f GB".format(bytes / 1073741824.0)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+}

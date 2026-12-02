@@ -1,0 +1,56 @@
+[versions]
+agp = "8.10.1"
+kotlin = "2.2.21"
+androidxCore = "1.15.0"
+lifecycle = "2.8.7"
+activity = "1.9.3"
+appcompat = "1.7.0"
+material = "1.12.0"
+coroutines = "1.8.1"
+serialization = "1.7.3"
+okhttp = "5.3.2"
+protobuf = "4.29.1"
+protobufPlugin = "0.9.4"
+truth = "1.4.4"
+junit4 = "4.13.2"
+okio = "3.9.1"
+xz = "1.10"
+zstd = "1.5.6-9"
+
+[libraries]
+androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
+androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "lifecycle" }
+androidx-activity = { module = "androidx.activity:activity", version.ref = "activity" }
+androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
+material = { module = "com.google.android.material:material", version.ref = "material" }
+
+coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+
+serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+okhttpBom = { module = "com.squareup.okhttp3:okhttp-bom", version.ref = "okhttp" }
+okhttp = { module = "com.squareup.okhttp3:okhttp" }
+okhttp-logging = { module = "com.squareup.okhttp3:logging-interceptor" }
+mockwebserver3 = { module = "com.squareup.okhttp3:mockwebserver3" }
+okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
+
+protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobuf" }
+protobuf-kotlin-lite = { module = "com.google.protobuf:protobuf-kotlin-lite", version.ref = "protobuf" }
+
+xz = { module = "org.tukaani:xz", version.ref = "xz" }
+zstd = { module = "com.github.luben:zstd-jni", version.ref = "zstd" }
+# Android 端必须用 @aar 变体：只有它带 jni/arm64-v8a/libzstd-jni-*.so，桌面 .jar 没有 Android 原生库
+zstd-aar = { module = "com.github.luben:zstd-jni:1.5.6-9@aar" }
+
+junit4 = { module = "junit:junit", version.ref = "junit4" }
+truth = { module = "com.google.truth:truth", version.ref = "truth" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+protobuf = { id = "com.google.protobuf", version.ref = "protobufPlugin" }
