@@ -115,6 +115,8 @@ class WorkshopBrowseClient(
         pages: Int,
     ): List<ULong> {
         val out = LinkedHashSet<ULong>()
+        // steamcommunity.com 的 DNS 常被污染到假 IP，用带 DoH 兜底的客户端
+        val browseClient = WsDns.client("steamcommunity.com", client)
         for (page in 1..pages.coerceAtLeast(1)) {
             val url = buildString {
                 append("https://steamcommunity.com/workshop/browse/?appid=")
@@ -126,14 +128,19 @@ class WorkshopBrowseClient(
                 if (!tag.isNullOrBlank()) append("&requiredtags%5B%5D=").append(tag)
                 if (!keyword.isNullOrBlank()) append("&searchtext=").append(keyword.replace(" ", "+"))
             }
-            val html = runCatching {
-                client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                    if (response.isSuccessful) response.body?.string().orEmpty() else {
-                        log("浏览页 HTTP ${response.code}")
-                        ""
+            var html = ""
+            for (attempt in 1..3) {
+                html = runCatching {
+                    browseClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                        if (response.isSuccessful) response.body?.string().orEmpty() else {
+                            log("浏览页 HTTP ${response.code}")
+                            ""
+                        }
                     }
-                }
-            }.onFailure { error -> log("浏览页请求失败：${error.message}") }.getOrDefault("")
+                }.onFailure { error -> log("浏览页第 $attempt 次失败：${error.message}") }.getOrDefault("")
+                if (html.isNotEmpty()) break
+                sleep(800L * attempt)
+            }
             if (html.isEmpty()) break
             val found = Regex("sharedfiles/filedetails/\\?id=(\\d+)").findAll(html)
                 .map { it.groupValues[1].toULong() }

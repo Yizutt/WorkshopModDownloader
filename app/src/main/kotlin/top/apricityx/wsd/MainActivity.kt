@@ -151,7 +151,15 @@ class MainActivity : AppCompatActivity() {
             inner.addView(field("AppID（缺氧 457140 / CS2 730 / TF2 440）", appIdInput!!))
             inner.addView(field("关键词", keywordInput!!))
             inner.addView(field("标签", tagInput!!))
-            inner.addView(field("排序", sortSpinner!!))
+            inner.addView(
+                TextView(this@MainActivity).apply {
+                    text = "排序"
+                    textSize = 12f
+                    setTextColor(0xFF6B7280.toInt())
+                    setPadding(WsUi.dp(this@MainActivity, 4), WsUi.dp(this@MainActivity, 6), 0, 0)
+                },
+            )
+            inner.addView(sortSpinner!!)
             inner.addView(field("抓几页（每页 30 条）", pagesInput!!))
             inner.addView(
                 MaterialButton(this@MainActivity).apply {
@@ -198,16 +206,16 @@ class MainActivity : AppCompatActivity() {
                 )
             }.onSuccess { entries ->
                 val installed = InstalledMods.scan(downloadRoot()).associateBy { it.itemId }
-                val remoteUpdated = loadRemoteUpdated(appId, entries.map { it.id })
                 statusView.text = "共 ${entries.size} 个条目"
                 if (entries.isEmpty()) {
                     statusView.text = "没有条目（换个 AppID / 关键词，或稍后重试：steamcommunity 偶尔抽风）"
                     return@onSuccess
                 }
-                entries.forEach { entry ->
-                    val local = installed[entry.id]
-                    val hasUpdate = remoteUpdated[entry.id]?.let { local != null && it > local.updatedEpoch } == true
-                    listContainer.addView(buildEntryCard(entry, local != null, hasUpdate))
+                // 先把列表渲染出来，更新徽标异步补（否则要等 N 次额外请求）
+                renderEntries(entries, installed, emptyMap())
+                lifecycleScope.launch {
+                    val remote = loadRemoteUpdated(appId, entries.map { it.id })
+                    renderEntries(entries, installed, remote)
                 }
             }.onFailure { error ->
                 statusView.text = "浏览失败：${error.message}"
@@ -238,6 +246,19 @@ class MainActivity : AppCompatActivity() {
             }.awaitAll().mapNotNull { (id, updated) -> updated?.let { id to it } }.toMap()
         }
     }.getOrDefault(emptyMap())
+
+    private fun renderEntries(
+        entries: List<BrowseEntry>,
+        installed: Map<ULong, InstalledMod>,
+        remoteUpdated: Map<ULong, Long>,
+    ) {
+        listContainer.removeAllViews()
+        entries.forEach { entry ->
+            val local = installed[entry.id]
+            val hasUpdate = remoteUpdated[entry.id]?.let { local != null && it > local.updatedEpoch } == true
+            listContainer.addView(buildEntryCard(entry, local != null, hasUpdate))
+        }
+    }
 
     private fun buildEntryCard(entry: BrowseEntry, installed: Boolean, hasUpdate: Boolean): View {
         val card = MaterialCardView(this).apply {
