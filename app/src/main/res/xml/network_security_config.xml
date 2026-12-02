@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  允许明文 HTTP：用户的 AI 接口常常是本机/局域网的 OpenAI 兼容服务（如 http://127.0.0.1:18913/v1）。
+  Steam 相关地址在代码里全部写死 https://，且 OkHttp 仍做标准证书校验，
+  因此明文仅可能出现在用户自填的 AI 端点上。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
