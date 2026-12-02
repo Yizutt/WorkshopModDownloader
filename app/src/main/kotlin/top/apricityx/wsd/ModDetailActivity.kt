@@ -190,7 +190,7 @@ class ModDetailActivity : AppCompatActivity() {
                     WsUi.formatDate(remoteUpdated) + "\n作者 ID $creator"
                 tagsView.text = tags
 
-                val local = InstalledMods.scan(downloadRoot(this)).firstOrNull { it.itemId == itemId }
+                val local = InstalledMods.scan(downloadRoot(this@ModDetailActivity)).firstOrNull { it.itemId == itemId }
                 statusView.text = when {
                     local == null -> "未安装 · ${if (fileUrl.isNotBlank()) "直链 zip（免登录可下）" else "SteamPipe（需持有该游戏）"}"
                     remoteUpdated > local.updatedEpoch -> "已安装，且有新版本（可更新）"
@@ -250,7 +250,7 @@ class ModDetailActivity : AppCompatActivity() {
     private fun startDownload() {
         actionButton.isEnabled = false
         statusView.text = "下载中…"
-        val root = downloadRoot(this)
+        val root = downloadRoot(this@ModDetailActivity)
         DownloadCenter.download(lifecycleScope, appId, itemId, root) { event ->
             when (event) {
                 is top.apricityx.workshop.workshop.DownloadEvent.StateChanged ->
