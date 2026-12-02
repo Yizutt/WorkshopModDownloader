@@ -139,7 +139,7 @@ class WorkshopBrowseClient(
                     }
                 }.onFailure { error -> log("浏览页第 $attempt 次失败：${error.message}") }.getOrDefault("")
                 if (html.isNotEmpty()) break
-                sleep(800L * attempt)
+                Thread.sleep(800L * attempt)
             }
             if (html.isEmpty()) break
             val found = Regex("sharedfiles/filedetails/\\?id=(\\d+)").findAll(html)
